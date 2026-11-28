@@ -1,6 +1,6 @@
 import { DEFAULT_DATA } from './data.js';
 
-const STORAGE_KEY = 'gunungin_demo_state_v3';
+const STORAGE_KEY = 'gunungin_demo_state_v4';
 
 const ICONS = {
   map: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>`,
@@ -28,6 +28,7 @@ function loadState() {
         gearItems: structuredClone(DEFAULT_DATA.gearItems),
         hikerLevel: parsed.hikerLevel || 'Pemula',
         tripDate: parsed.tripDate || '2026-12-20',
+        completedModules: parsed.completedModules || [],
         mitraTab: parsed.mitraTab || 'pesanan',
         gearCart: parsed.gearCart || [],
         gearDays: parsed.gearDays || 2,
@@ -50,7 +51,7 @@ function loadState() {
     selectedMountainId: 'ciremai',
     offlineDownloaded: { ciremai: true, cikuray: false, papandayan: false },
     simulatedOffline: false,
-    completedModules: ['mod-1'],
+    completedModules: [],
     checkedItems: ['c1', 'c2'],
     orders: structuredClone(DEFAULT_DATA.initialOrders),
     partners: structuredClone(DEFAULT_DATA.initialPartners),
@@ -96,11 +97,11 @@ function formatRp(num) {
 }
 
 function showToast(msg) {
-  const el = document.createElement('div');
-  el.className = 'fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-secondary text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg animate-fade-in';
-  el.textContent = msg;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
+  const wrap = document.createElement('div');
+  wrap.className = 'fixed top-20 inset-x-0 z-50 flex justify-center px-4 pointer-events-none';
+  wrap.innerHTML = `<div class="bg-secondary text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg animate-fade-in text-center max-w-sm">${msg}</div>`;
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 2600);
 }
 
 function openModal(html) {
@@ -174,12 +175,13 @@ function renderNavs() {
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     const active = btn.dataset.tab === state.tab;
-    btn.className = `nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[11px] font-semibold transition ${
-      active ? 'text-primary bg-stone-100' : 'text-neutraltext'
+    btn.className = `nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[11px] transition ${
+      active ? 'text-primary bg-stone-100 font-extrabold' : 'text-neutraltext font-medium'
     }`;
     btn.onclick = () => {
       state.tab = btn.dataset.tab;
       saveState();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
     };
   });
@@ -187,25 +189,74 @@ function renderNavs() {
   document.querySelectorAll('.desk-nav-btn').forEach((btn) => {
     const active = btn.dataset.tab === state.tab;
     btn.className = `desk-nav-btn px-3.5 py-2 rounded-lg transition ${
-      active ? 'bg-[#EEF2EA] text-primary' : 'text-neutraltext hover:bg-stone-100 hover:text-secondary'
+      active ? 'bg-[#EEF2EA] text-primary font-extrabold' : 'text-neutraltext font-medium hover:bg-stone-100 hover:text-secondary'
     }`;
     btn.onclick = () => {
       state.tab = btn.dataset.tab;
       saveState();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
     };
   });
 }
 
 /* ==================== PENDAKI: BERANDA ==================== */
+function getFilteredMountains() {
+  const q = state.searchQuery.trim().toLowerCase();
+  if (!q) return state.mountains;
+  return state.mountains.filter((m) =>
+    m.name.toLowerCase().includes(q) ||
+    m.location.toLowerCase().includes(q) ||
+    m.grade.toLowerCase().includes(q)
+  );
+}
+
+function renderMountainCardsHtml(list) {
+  if (!list.length) {
+    return `
+      <div class="col-span-full tv-card p-8 text-center space-y-2">
+        <p class="text-sm font-bold text-secondary">Gunung "${state.searchQuery}" tidak ditemukan</p>
+        <p class="text-xs text-neutraltext">Coba kata kunci lain seperti <strong>Ciremai</strong>, <strong>Cikuray</strong>, atau <strong>Papandayan</strong>.</p>
+      </div>
+    `;
+  }
+  return list.map((m) => `
+    <div class="tv-card overflow-hidden flex flex-col">
+      <div class="relative h-44 bg-stone-200">
+        <img src="${m.image}" alt="${m.name}" class="w-full h-full object-cover" />
+        <div class="absolute top-3 left-3 flex gap-1.5">
+          <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-white/95 text-secondary shadow-sm">${m.grade} • ${m.gradeScore}</span>
+          ${state.offlineDownloaded[m.id] ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-900/85 text-white">Offline Siap</span>' : ''}
+        </div>
+      </div>
+      <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <h3 class="text-base font-bold text-secondary">${m.name}</h3>
+            <span class="text-xs font-semibold text-neutraltext shrink-0">${m.elevation} mdpl</span>
+          </div>
+          <p class="text-xs text-neutraltext mt-0.5">${m.location}</p>
+          <div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F0F2EC] text-xs">
+            <span class="font-medium text-secondary">${m.weather.condition}, ${m.weather.tempC}°C</span>
+            <span class="font-semibold px-2 py-0.5 rounded ${m.weather.climbabilityPct >= 80 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}">
+              Layak ${m.weather.climbabilityPct}%
+            </span>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button data-select-mountain="${m.id}" class="flex-1 text-xs font-semibold bg-primary hover:bg-secondary text-white py-2 rounded-lg transition">Detail Jalur</button>
+          <button data-go-tab="hub" class="text-xs font-semibold border border-[#DCE2D5] hover:bg-stone-50 text-secondary px-3.5 py-2 rounded-lg transition">Open Trip</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
 function renderBeranda() {
   const checkedCount = state.checkedItems.length;
   const totalCheck = DEFAULT_DATA.checklistTemplate.length;
   const checkPct = Math.round((checkedCount / totalCheck) * 100);
-  const filteredMountains = state.mountains.filter((m) =>
-    m.name.toLowerCase().includes(state.searchQuery.toLowerCase()) ||
-    m.location.toLowerCase().includes(state.searchQuery.toLowerCase())
-  );
+  const filteredMountains = getFilteredMountains();
 
   return `
     <div class="animate-fade-in">
@@ -273,7 +324,7 @@ function renderBeranda() {
                 class="w-full bg-[#F7F8F6] border border-[#DCE2D5] rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-primary focus:bg-white transition" />
               <span class="absolute left-3.5 top-3 text-neutraltext">${ICONS.search}</span>
             </div>
-            <button data-go-tab="maps" class="bg-primary hover:bg-secondary text-white font-semibold text-xs md:text-sm px-5 py-2.5 rounded-xl transition shrink-0">
+            <button id="btn-search-explore" class="bg-primary hover:bg-secondary text-white font-semibold text-xs md:text-sm px-5 py-2.5 rounded-xl transition shrink-0">
               Eksplorasi Jalur
             </button>
           </div>
@@ -291,37 +342,8 @@ function renderBeranda() {
             <button data-go-tab="maps" class="text-xs font-semibold text-primary hover:underline shrink-0">Lihat Semua Peta</button>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            ${filteredMountains.map((m) => `
-              <div class="tv-card overflow-hidden flex flex-col">
-                <div class="relative h-44 bg-stone-200">
-                  <img src="${m.image}" alt="${m.name}" class="w-full h-full object-cover" />
-                  <div class="absolute top-3 left-3 flex gap-1.5">
-                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-white/95 text-secondary shadow-sm">${m.grade} • ${m.gradeScore}</span>
-                    ${state.offlineDownloaded[m.id] ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-900/85 text-white">Offline Siap</span>' : ''}
-                  </div>
-                </div>
-                <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
-                  <div>
-                    <div class="flex justify-between items-start gap-2">
-                      <h3 class="text-base font-bold text-secondary">${m.name}</h3>
-                      <span class="text-xs font-semibold text-neutraltext shrink-0">${m.elevation} mdpl</span>
-                    </div>
-                    <p class="text-xs text-neutraltext mt-0.5">${m.location}</p>
-                    <div class="flex items-center justify-between mt-3 pt-3 border-t border-[#F0F2EC] text-xs">
-                      <span class="font-medium text-secondary">${m.weather.condition}, ${m.weather.tempC}°C</span>
-                      <span class="font-semibold px-2 py-0.5 rounded ${m.weather.climbabilityPct >= 80 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}">
-                        Layak ${m.weather.climbabilityPct}%
-                      </span>
-                    </div>
-                  </div>
-                  <div class="flex gap-2 pt-1">
-                    <button data-select-mountain="${m.id}" class="flex-1 text-xs font-semibold bg-primary hover:bg-secondary text-white py-2 rounded-lg transition">Detail Jalur</button>
-                    <button data-go-tab="hub" class="text-xs font-semibold border border-[#DCE2D5] hover:bg-stone-50 text-secondary px-3.5 py-2 rounded-lg transition">Open Trip</button>
-                  </div>
-                </div>
-              </div>
-            `).join('')}
+          <div id="mountain-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${renderMountainCardsHtml(filteredMountains)}
           </div>
         </section>
 
@@ -1051,10 +1073,44 @@ function bindEvents() {
   if (searchInput) {
     searchInput.oninput = (e) => {
       state.searchQuery = e.target.value;
-      render();
-      const inp = document.getElementById('search-mountain');
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
+      const grid = document.getElementById('mountain-grid');
+      if (grid) {
+        grid.innerHTML = renderMountainCardsHtml(getFilteredMountains());
+        grid.querySelectorAll('[data-select-mountain]').forEach((el) => {
+          el.onclick = () => {
+            state.selectedMountainId = el.dataset.selectMountain;
+            state.tab = 'maps';
+            saveState();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            render();
+          };
+        });
+        grid.querySelectorAll('[data-go-tab]').forEach((el) => {
+          el.onclick = () => {
+            state.role = 'pendaki';
+            state.tab = el.dataset.goTab;
+            saveState();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            render();
+          };
+        });
+      }
+    };
+  }
+
+  const exploreSearchBtn = document.getElementById('btn-search-explore');
+  if (exploreSearchBtn) {
+    exploreSearchBtn.onclick = () => {
+      const matches = getFilteredMountains();
+      if (matches.length > 0) {
+        state.selectedMountainId = matches[0].id;
+        state.tab = 'maps';
+        saveState();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        render();
+      } else {
+        showToast('Gunung tidak ditemukan. Coba Ciremai, Cikuray, atau Papandayan.');
+      }
     };
   }
 
@@ -1125,8 +1181,11 @@ function bindEvents() {
         </div>
       ` : '';
       openModal(`
-        <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700">${mod.level} • ${mod.duration}</span>
-        <h3 class="text-base font-bold text-secondary mt-2 mb-3">${mod.title}</h3>
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700">${mod.level} • ${mod.duration}</span>
+          <button id="btn-exit-module" aria-label="Tutup materi" class="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-secondary font-bold text-sm flex items-center justify-center transition">✕</button>
+        </div>
+        <h3 class="text-base font-bold text-secondary mb-3">${mod.title}</h3>
         ${videoHtml}
         <ul class="space-y-2 text-xs text-secondary list-disc pl-4 mb-5">
           ${mod.points.map((p) => `<li>${p}</li>`).join('')}
@@ -1135,6 +1194,7 @@ function bindEvents() {
           Tandai Selesai
         </button>
       `);
+      document.getElementById('btn-exit-module').onclick = closeModal;
       document.getElementById('btn-complete-mod').onclick = () => {
         if (!state.completedModules.includes(mod.id)) state.completedModules.push(mod.id);
         saveState();
